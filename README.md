@@ -1,33 +1,24 @@
 # Secure Alarm Badge Card
 
-Custom Lovelace card for the Secure Alarm System integration featuring a beautiful badge-style interface with tap-to-interact controls.
+A beautiful, modern badge-style card for controlling your Secure Alarm System in Home Assistant.
 
 ## Features
 
-- 🎨 **Badge-Style Display** - Large, glowing badge shows alarm status at a glance
-- 🎯 **Tap to Interact** - Simple tap to arm or disarm
-- 🚪 **Entry Point Controls** - Lock/unlock doors and open/close garage from the card
-- 🔋 **Battery Monitoring** - Visual battery levels for smart locks
-- ⏰ **Smart Timestamps** - Shows when each entry point was last used
-- 📱 **Mobile Responsive** - Perfect on any screen size
-- ✨ **Smooth Animations** - Polished transitions and glow effects
+- **Badge Display**: Large, glowing badge showing current alarm state
+- **Smooth Animations**: Badge slides left/up while controls fade in from right/down
+- **Responsive Design**: Automatically adapts to landscape and portrait orientations
+- **Entry Points**: Optional display of lock/door/window status
+- **Admin Access**: Quick access button to admin panel
+- **Touch-Optimized**: Large buttons and intuitive keypad for easy interaction
 
 ## Installation
 
-### Method 1: HACS (Future)
-1. HACS → Frontend → Custom repositories
-2. Add this repository
-3. Search "Secure Alarm Badge Card"
-4. Install
-
-### Method 2: Manual
-1. Copy `secure-alarm-card.js` to `/config/www/`
-2. Add resource to Lovelace:
-   - Settings → Dashboards → Resources
-   - Click "+ Add Resource"
+1. Copy `secure-alarm-card.js` to `/config/www/secure-alarm-card.js`
+2. Add to Lovelace resources:
+   - Go to Settings → Dashboards → Resources
+   - Click "Add Resource"
    - URL: `/local/secure-alarm-card.js`
-   - Type: JavaScript Module
-3. Clear browser cache (Ctrl+Shift+R)
+   - Resource type: `JavaScript Module`
 
 ## Basic Configuration
 
@@ -36,304 +27,233 @@ type: custom:secure-alarm-card
 entity: alarm_control_panel.secure_alarm
 ```
 
-## Full Configuration
+## Full Configuration Options
+
+### Required Parameters
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `entity` | string | **Required.** Entity ID of your secure alarm control panel (e.g., `alarm_control_panel.secure_alarm`) |
+
+### Optional Parameters
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `card_height` | string | `100%` | CSS height value for the card (e.g., `100%`, `600px`, `80vh`) |
+| `entry_points` | list | `[]` | List of entry point objects to display (see Entry Points section) |
+
+### Entry Points Configuration
+
+Entry points allow you to display the status of doors, windows, locks, and other sensors directly on the badge card.
+
+#### Entry Point Object Properties
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `name` | string | Yes | Display name for the entry point (e.g., "Front Door") |
+| `entity_id` | string | Yes | Entity ID of the lock or sensor (e.g., `lock.front_door`) |
+| `type` | string | Yes | Type of entry point: `door`, `window`, `garage`, or `motion` |
+| `battery_entity` | string | No | Entity ID of associated battery sensor to display battery level |
+
+#### Entry Point Example
 
 ```yaml
 type: custom:secure-alarm-card
 entity: alarm_control_panel.secure_alarm
 entry_points:
-  - entity_id: lock.front_door
-    name: Front Door
+  - name: Front Door
+    entity_id: lock.front_door
     type: door
     battery_entity: sensor.front_door_battery
-  
-  - entity_id: lock.back_door
-    name: Back Door
+  - name: Back Door
+    entity_id: lock.back_door
     type: door
-    battery_entity: sensor.back_door_battery
-  
-  - entity_id: cover.garage_door
-    name: Garage Door
+  - name: Garage Door
+    entity_id: cover.garage_door
     type: garage
-    # No battery for hardwired garage
-  
-  - entity_id: lock.side_door
-    name: Side Door
-    type: door
-    battery_entity: sensor.side_door_battery
+    battery_entity: sensor.garage_door_battery
+  - name: Living Room Window
+    entity_id: binary_sensor.living_room_window
+    type: window
 ```
 
-## Configuration Options
+## Complete Example
 
-### Card Options
+```yaml
+type: custom:secure-alarm-card
+entity: alarm_control_panel.secure_alarm
+card_height: 600px
+entry_points:
+  - name: Front Door
+    entity_id: lock.front_door
+    type: door
+    battery_entity: sensor.front_door_battery
+  - name: Back Door
+    entity_id: lock.back_door
+    type: door
+    battery_entity: sensor.back_door_battery
+  - name: Garage Door
+    entity_id: cover.garage_door
+    type: garage
+    battery_entity: sensor.garage_battery
+  - name: Side Window
+    entity_id: binary_sensor.side_window
+    type: window
+  - name: Motion Sensor
+    entity_id: binary_sensor.living_room_motion
+    type: motion
+```
 
-| Option | Type | Required | Default | Description |
-|--------|------|----------|---------|-------------|
-| `type` | string | Yes | - | Must be `custom:secure-alarm-card` |
-| `entity` | string | Yes | - | Alarm control panel entity ID |
-| `entry_points` | list | No | `[]` | List of entry point configurations |
+## Visual Editor
 
-### Entry Point Options
+This card includes a visual editor accessible from the Home Assistant UI:
 
-| Option | Type | Required | Default | Description |
-|--------|------|----------|---------|-------------|
-| `entity_id` | string | Yes | - | Lock or cover entity ID |
-| `name` | string | Yes | - | Display name |
-| `type` | string | Yes | - | `door` or `garage` |
-| `battery_entity` | string | No | - | Battery sensor entity ID |
+1. Add card → Custom: Secure Alarm Badge Card
+2. Configure options using the visual interface:
+   - Select alarm entity from dropdown
+   - Set card height
+   - Add/remove entry points
+   - Configure each entry point's properties
 
-## Entry Point Types
+## Behavior
 
-### Door (`type: door`)
-- Shows lock icon
-- States: Locked / Unlocked
-- Click to lock/unlock
-- Green when locked, red when unlocked
+### Disarmed State
+- Click badge → Slides left/up → Arm buttons fade in from right/down
+- Choose "Arm Home" or "Arm Away"
+- System arms immediately (Arm Home) or after exit delay (Arm Away)
 
-### Garage (`type: garage`)
-- Shows garage icon
-- States: Closed / Open
-- Click to open/close
-- Green when closed, red when open
+### Armed State
+- Click badge → Slides left/up → Keypad fades in from right/down
+- Enter PIN (6-8 digits)
+- Click checkmark to disarm
+- Entry delay gives you time to disarm before triggering
 
-## States & Colors
+### Entry Points
+- Green border: Secure (locked/closed)
+- Red border: Unsecure (unlocked/open)
+- Shows last changed time
+- Shows battery level if configured
+- Click to toggle lock/unlock (for locks)
 
-The badge changes color based on alarm state:
+### Admin Button
+- Gear icon in top-right corner
+- Opens admin panel for user management
+- Requires admin PIN authentication
+- Re-authentication required each time
 
-| State | Color | Description |
-|-------|-------|-------------|
-| Disarmed | 🟢 Green | System off, ready to arm |
-| Armed Home | 🔵 Blue | Perimeter armed |
-| Armed Away | 🔴 Red | Fully armed |
-| Arming | 🟡 Yellow | Exit delay in progress |
-| Pending | 🟠 Orange | Entry delay active |
-| Triggered | 🔴 Red (pulse) | Alarm sounding |
+## Alarm States
 
-## User Interface
+| State | Color | Icon | Description |
+|-------|-------|------|-------------|
+| Disarmed | Green | Shield | System ready, not monitoring |
+| Armed Home | Blue | Home | Perimeter zones active |
+| Armed Away | Red | Lock | All zones active |
+| Arming | Yellow | Shield Sync | Exit delay in progress |
+| Pending | Orange | Shield Alert | Entry delay - disarm now! |
+| Triggered | Red | Bell | Alarm is sounding |
 
-### Badge View (Default)
-- Large circular badge with alarm icon
-- Current state and description
-- "Tap to arm/disarm" indicator
-- Entry points list (if configured)
-- Each entry point shows:
-  - Icon (lock or garage)
-  - Name
-  - Battery level (if configured)
-  - Current state
-  - Time since last change
+## Animations
 
-### When Disarmed - Tap Badge
-Shows arm options:
-- **Arm Home** button (blue)
-- **Arm Away** button (red)
-- Each shows description
+### Landscape Mode (Desktop/Tablet)
+- Badge slides **left** (-30px)
+- Controls fade in from **right** (+30px)
+- 0.5s duration with smooth easing
 
-### When Armed - Tap Badge
-Shows PIN keypad:
-- Number pad (0-9)
-- Clear button (X)
-- Enter button (✓)
-- PIN dots display
-- Digit counter
+### Portrait Mode (Mobile)
+- Badge slides **up** (-30px)
+- Controls fade in from **below** (+30px)
+- 0.5s duration with smooth easing
 
-### Entry Point Controls
-Click any entry point to toggle:
-- Doors: Lock ↔ Unlock
-- Garage: Close ↔ Open
+### Responsive Breakpoint
+- Switches at 768px width or portrait orientation
+- Automatically adjusts layout and animations
 
 ## Styling
 
-The card uses CSS variables from your Home Assistant theme:
-
-```css
---card-background-color    /* Card background */
---primary-text-color       /* Main text */
---secondary-text-color     /* Subtitles */
---disabled-text-color      /* Hints */
-```
-
-Custom colors based on state:
-- Green: Safe/Secure (disarmed, locked, closed)
-- Red: Alert/Unsecured (armed away, unlocked, open)
-- Blue: Home mode (armed home)
-- Yellow: Transitioning (arming)
-- Orange: Warning (entry delay)
-
-## Examples
-
-### Minimal Configuration
-```yaml
-type: custom:secure-alarm-card
-entity: alarm_control_panel.secure_alarm
-```
-
-### With Entry Points
-```yaml
-type: custom:secure-alarm-card
-entity: alarm_control_panel.secure_alarm
-entry_points:
-  - entity_id: lock.front_door
-    name: Front Door
-    type: door
-    battery_entity: sensor.front_door_battery
-```
-
-### Multiple Cards
-You can add the card to multiple dashboards:
-
-```yaml
-# Living Room Dashboard
-type: custom:secure-alarm-card
-entity: alarm_control_panel.secure_alarm
-entry_points:
-  - entity_id: lock.front_door
-    name: Front Door
-    type: door
-
-# Bedroom Dashboard
-type: custom:secure-alarm-card
-entity: alarm_control_panel.secure_alarm
-entry_points:
-  - entity_id: lock.bedroom_door
-    name: Bedroom Door
-    type: door
-```
+The card automatically adapts to your Home Assistant theme:
+- `--card-background-color`: Card and badge background
+- `--primary-text-color`: Main text color
+- `--secondary-text-color`: Subtitle text
+- `--disabled-text-color`: Less important text
+- `--divider-color`: Borders and separators
 
 ## Troubleshooting
 
 ### Card Not Showing
-1. **Check resource is added**
-   - Settings → Dashboards → Resources
-   - Verify `/local/secure-alarm-card.js` exists
+- Verify resource is added correctly in Settings → Dashboards → Resources
+- Check browser console for errors (F12)
+- Clear browser cache (Ctrl+Shift+R or Cmd+Shift+R)
 
-2. **Clear browser cache**
-   - Hard refresh: Ctrl+Shift+R (Windows) or Cmd+Shift+R (Mac)
-   - Or use private/incognito window
+### Visual Editor Not Working
+- Ensure you're using the latest version
+- Try removing and re-adding the card
+- Check that `secure-alarm-card-editor` is defined
 
-3. **Check browser console**
-   - Press F12
-   - Look for JavaScript errors
-   - Common: "Failed to load module"
+### Animations Stuttering
+- Check browser performance
+- Reduce number of entry points
+- Try a simpler card_height value
 
-### Entry Points Not Working
-1. **Verify entity IDs**
-   - Developer Tools → States
-   - Check entity exists and is available
-
-2. **Test entity directly**
-   ```yaml
-   service: lock.lock
-   target:
-     entity_id: lock.front_door
-   ```
-
-3. **Check entity domain**
-   - Doors must be `lock.*` entities
-   - Garages must be `cover.*` entities
-
-### Battery Not Showing
-1. **Check battery entity exists**
-   - Developer Tools → States
-   - Search for battery sensor
-
-2. **Verify entity returns number**
-   - State should be numeric (e.g., "85")
-   - Not string like "85%" or "Good"
-
-### PIN Pad Not Responding
-1. **Check alarm entity**
-   - Must be `alarm_control_panel.*` entity
-   - Must support arm/disarm services
-
-2. **Verify services available**
-   - Developer Tools → Services
-   - Search for `secure_alarm.disarm`
+### Entry Points Not Updating
+- Verify entity IDs are correct
+- Check entity states in Developer Tools → States
+- Ensure entities are available in Home Assistant
 
 ## Advanced Customization
 
-### Hiding Entry Points
-Simply don't add `entry_points` to configuration.
+### Custom Height for Different Views
 
-### Custom Icons
-Icons are determined by `type`:
-- `door`: Lock icon
-- `garage`: Garage/house icon
-
-To use different types, modify the card JavaScript.
-
-### Multiple Entry Point Lists
-Create separate cards for different areas:
-
+**Desktop Dashboard:**
 ```yaml
-# Main Floor
 type: custom:secure-alarm-card
 entity: alarm_control_panel.secure_alarm
-entry_points:
-  - entity_id: lock.front_door
-    name: Front Door
-    type: door
-
-# Upstairs (separate card)
-type: custom:secure-alarm-card
-entity: alarm_control_panel.secure_alarm
-entry_points:
-  - entity_id: lock.bedroom_door
-    name: Bedroom
-    type: door
+card_height: 100%
 ```
+
+**Mobile Dashboard:**
+```yaml
+type: custom:secure-alarm-card
+entity: alarm_control_panel.secure_alarm
+card_height: 80vh
+```
+
+**Panel Mode:**
+```yaml
+type: custom:secure-alarm-card
+entity: alarm_control_panel.secure_alarm
+card_height: 100vh
+```
+
+## Performance Tips
+
+1. **Limit Entry Points**: 3-5 entry points work best
+2. **Battery Sensors**: Only add if needed
+3. **Card Height**: Use percentage values when possible
+4. **Multiple Cards**: Use one card per view for best performance
 
 ## Browser Compatibility
 
-Tested and working on:
-- ✅ Chrome/Edge 90+
-- ✅ Firefox 90+
-- ✅ Safari 14+
-- ✅ Home Assistant iOS app
-- ✅ Home Assistant Android app
+- Chrome/Edge: Full support ✓
+- Firefox: Full support ✓
+- Safari: Full support ✓
+- iOS Safari: Full support ✓
+- Chrome Mobile: Full support ✓
 
-## Performance
+## Version History
 
-- Lightweight: ~15KB minified
-- No external dependencies
-- Updates only on state changes
-- Smooth 60fps animations
-
-## Accessibility
-
-- Keyboard navigable
-- ARIA labels for screen readers
-- High contrast mode compatible
-- Touch-friendly tap targets (44px minimum)
-
-## Security Notes
-
-- PINs are sent to backend for validation
-- No PIN storage in browser
-- Failed attempts tracked server-side
-- Lockout enforced by integration
-
-## Updates
-
-Check for updates:
-1. HACS → Frontend → Secure Alarm Badge Card
-2. Click "Update" if available
-3. Clear browser cache after update
+### 1.0.0
+- Initial release with badge interface
+- Entry point management
+- Admin panel integration
+- Smooth animations
+- Visual editor support
 
 ## Support
 
-- **Issues**: [GitHub Issues](https://github.com/mmotrock/ha-secure-alarm/issues)
-- **Feature Requests**: [Discussions](https://github.com/mmotrock/ha-secure-alarm/discussions)
-- **Community**: [Home Assistant Forum](https://community.home-assistant.io/)
-
-## Contributing
-
-Pull requests welcome! See [CONTRIBUTING.md](../../CONTRIBUTING.md).
+For issues, feature requests, or contributions:
+- GitHub: https://github.com/mmotrock/ha-secure-alarm
+- Home Assistant Community: [Link to forum thread]
 
 ## License
 
-MIT License - see [LICENSE](../../LICENSE)
-
----
-
-**Part of the Secure Alarm System integration**
+This card is part of the Secure Alarm System integration for Home Assistant.

@@ -1,5 +1,5 @@
 /**
- * Secure Alarm Badge Card
+ * Secure Alarm Badge Card - Updated with Admin Button
  * Custom Lovelace card for Secure Alarm System
  * 
  * Installation:
@@ -15,54 +15,197 @@ class SecureAlarmCard extends HTMLElement {
     this.attachShadow({ mode: 'open' });
     this._pin = '';
     this._showInterface = false;
+    this._showAdmin = false;
+  }
+
+  static getConfigElement() {
+    return document.createElement('secure-alarm-card-editor');
+  }
+
+  static getStubConfig() {
+    return {
+      entity: 'alarm_control_panel.secure_alarm',
+      entry_points: [],
+      card_height: '100%'
+    };
   }
 
   setConfig(config) {
     if (!config.entity) {
       throw new Error('Please define an entity');
     }
-    this.config = config;
+    this.config = {
+      card_height: '100%',
+      ...config
+    };
     this.render();
   }
 
   set hass(hass) {
+    const oldHass = this._hass;
     this._hass = hass;
     this.entity = hass.states[this.config.entity];
     
     if (this.entity) {
-      this.render();
+      // Only render if not showing admin panel
+      // The admin panel manages its own rendering
+      if (!this._showAdmin) {
+        this.render();
+      }
     }
   }
 
   getCardSize() {
-    return 3;
+    return 4;
+  }
+
+  // Add this method for proper editor detection
+  static get properties() {
+    return {
+      hass: {},
+      config: {}
+    };
   }
 
   render() {
     if (!this.entity) return;
 
-    const state = this.entity.state;
-    const isArmed = !['disarmed', 'arming'].includes(state);
+    try {
+      const state = this.entity.state;
+      const isArmed = !['disarmed', 'arming'].includes(state);
 
-    this.shadowRoot.innerHTML = `
-      <style>
-        :host {
-          display: block;
-        }
-        ha-card {
-          padding: 0;
-          overflow: hidden;
-        }
+      this.shadowRoot.innerHTML = `
+        <style>
+          :host {
+            display: block;
+          }
+          ha-card {
+            padding: 0;
+            overflow: hidden;
+          }
         .card-content {
           padding: 16px;
+          overflow: hidden;
+        }
+        .landscape-container {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 24px;
+          align-items: center;
+          min-height: 500px;
+        }
+        @media (max-width: 768px), (orientation: portrait) {
+          .landscape-container {
+            grid-template-columns: 1fr;
+            gap: 16px;
+            min-height: auto;
+          }
         }
         .badge-container {
           position: relative;
           cursor: pointer;
-          transition: transform 0.3s;
+          transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+          opacity: 1;
         }
         .badge-container:hover {
           transform: scale(1.05);
+        }
+        .badge-container.sliding {
+          transform: translateX(-30px);
+          opacity: 0.7;
+        }
+        @media (max-width: 768px), (orientation: portrait) {
+          .badge-container.sliding {
+            transform: translateY(-30px);
+          }
+        }
+        .interface-panel {
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          opacity: 0;
+          transform: translateX(30px);
+          animation: slideInFromRight 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0.2s forwards;
+        }
+        @media (max-width: 768px), (orientation: portrait) {
+          .interface-panel {
+            transform: translateY(30px);
+            animation: slideInFromBottom 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0.2s forwards;
+          }
+        }
+        @keyframes slideInFromRight {
+          to {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+        @keyframes slideInFromBottom {
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+        .close-btn-float {
+          position: absolute;
+          top: 16px;
+          right: 16px;
+          background: rgba(0, 0, 0, 0.5);
+          border: none;
+          border-radius: 50%;
+          width: 40px;
+          height: 40px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          color: white;
+          z-index: 100;
+          transition: all 0.2s;
+        }
+        .close-btn-float:hover {
+          background: rgba(0, 0, 0, 0.7);
+          transform: scale(1.1);
+        }
+        .admin-btn {
+          position: absolute;
+          top: 16px;
+          right: 16px;
+          width: 48px;
+          height: 48px;
+          background: rgba(255, 255, 255, 0.95);
+          border: 2px solid #667eea;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          z-index: 10;
+          transition: all 0.3s;
+          box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+        }
+        .badge-expanded .admin-btn {
+          top: 8px;
+          right: 8px;
+          width: 36px;
+          height: 36px;
+        }
+        .badge-expanded .admin-btn svg {
+          width: 20px;
+          height: 20px;
+        }
+        .admin-btn:hover {
+          transform: scale(1.1) rotate(90deg);
+          box-shadow: 0 6px 16px rgba(102, 126, 234, 0.5);
+          background: #667eea;
+        }
+        .admin-btn:hover svg {
+          color: white;
+        }
+        .admin-btn svg {
+          width: 28px;
+          height: 28px;
+          color: #667eea;
+          transition: all 0.3s;
         }
         .glow-outer {
           position: absolute;
@@ -324,10 +467,23 @@ class SecureAlarmCard extends HTMLElement {
           50% { opacity: 0.5; }
         }
       </style>
-      ${this._showInterface ? this.renderInterface() : this.renderBadge()}
+      ${this._showAdmin ? this.renderAdmin() : (this._showInterface ? this.renderInterface() : this.renderBadge())}
     `;
 
-    this.attachEventListeners();
+      this.attachEventListeners();
+    } catch (error) {
+      console.error('Error rendering badge card:', error);
+      // Fallback rendering
+      this.shadowRoot.innerHTML = `
+        <ha-card>
+          <div style="padding: 20px; color: var(--error-color);">
+            <h3>Error Loading Card</h3>
+            <p>${error.message}</p>
+            <button style="padding: 8px 16px; margin-top: 12px;" onclick="location.reload()">Refresh Page</button>
+          </div>
+        </ha-card>
+      `;
+    }
   }
 
   renderBadge() {
@@ -339,7 +495,12 @@ class SecureAlarmCard extends HTMLElement {
     return `
       <ha-card>
         <div class="card-content">
-          <div class="badge-container" data-action="badge-click">
+          <div class="badge-container ${this._showInterface ? 'badge-expanded' : ''}" data-action="badge-click">
+            <button class="admin-btn" data-action="open-admin" title="Admin Panel">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
+              </svg>
+            </button>
             <div class="glow-outer ${color}"></div>
             <div class="badge-main">
               <div class="badge-icon-container">
@@ -353,16 +514,71 @@ class SecureAlarmCard extends HTMLElement {
                 <div class="status-subtitle">${description}</div>
                 ${changedBy ? `<div class="status-changed-by">by ${changedBy}</div>` : ''}
               </div>
-              <div class="tap-indicator">
-                <div class="pulse-dot"></div>
-                <span>Tap to ${state === 'disarmed' ? 'arm' : 'disarm'}</span>
-              </div>
+              ${!this._showInterface ? `
+                <div class="tap-indicator">
+                  <div class="pulse-dot"></div>
+                  <span>Tap to ${state === 'disarmed' ? 'arm' : 'disarm'}</span>
+                </div>
+              ` : ''}
             </div>
           </div>
-          ${entryPoints.length > 0 ? this.renderEntryPoints(entryPoints) : ''}
+          ${entryPoints.length > 0 && !this._showInterface ? this.renderEntryPoints(entryPoints) : ''}
         </div>
       </ha-card>
     `;
+  }
+
+  renderAdmin() {
+    // Check if secure-alarm-admin is defined
+    if (!customElements.get('secure-alarm-admin')) {
+      console.error('secure-alarm-admin custom element not found');
+      return `
+        <ha-card>
+          <div style="padding: 20px;">
+            <h3>Admin Panel Error</h3>
+            <p>The admin panel component is not loaded.</p>
+            <p style="font-size: 12px; color: var(--secondary-text-color); margin-top: 12px;">
+              Make sure secure-alarm-admin.js is added to your Lovelace resources.
+            </p>
+            <button style="padding: 8px 16px; margin-top: 12px; background: var(--primary-color); color: white; border: none; border-radius: 4px; cursor: pointer;" data-action="close-admin-error">Close</button>
+          </div>
+        </ha-card>
+      `;
+    }
+
+    // Create admin panel element if it doesn't exist
+    if (!this._adminPanel) {
+      try {
+        this._adminPanel = document.createElement('secure-alarm-admin');
+        this._adminPanel.setConfig({ entity: this.config.entity });
+        this._adminPanel.hass = this._hass;
+        this._adminPanel.addEventListener('close-admin', () => {
+          this._showAdmin = false;
+          this.render();
+        });
+      } catch (error) {
+        console.error('Error creating admin panel:', error);
+        // Fallback to showing an error message
+        return `
+          <ha-card>
+            <div style="padding: 20px;">
+              <h3>Admin Panel Error</h3>
+              <p>Unable to load admin panel. Please refresh the page.</p>
+              <p style="font-size: 12px; color: var(--error-color); margin-top: 8px;">${error.message}</p>
+              <button style="padding: 8px 16px; margin-top: 12px; background: var(--primary-color); color: white; border: none; border-radius: 4px; cursor: pointer;" data-action="close-admin-error">Close</button>
+            </div>
+          </ha-card>
+        `;
+      }
+    } else {
+      try {
+        this._adminPanel.hass = this._hass;
+      } catch (error) {
+        console.error('Error updating admin panel hass:', error);
+      }
+    }
+    
+    return `<div id="admin-container"></div>`;
   }
 
   renderEntryPoints(entryPoints) {
@@ -409,10 +625,132 @@ class SecureAlarmCard extends HTMLElement {
     const isArmed = !['disarmed', 'arming'].includes(state);
     const { color, icon, text, description } = this.getStateInfo(state);
 
+    const badgeHtml = `
+      <div class="badge-container ${this._showInterface ? 'badge-expanded sliding' : ''}">
+        <button class="admin-btn" data-action="open-admin" title="Admin Panel">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
+          </svg>
+        </button>
+        <div class="glow-outer ${color}"></div>
+        <div class="badge-main">
+          <div class="badge-icon-container">
+            <div class="badge-icon-glow ${color}"></div>
+            <div class="badge-icon ${color}">
+              ${icon}
+            </div>
+          </div>
+          <div class="status-text">
+            <div class="status-title">${text}</div>
+            <div class="status-subtitle">${description}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
     if (!isArmed) {
-      return this.renderArmOptions(color, icon, text, description);
+      return `
+        <ha-card>
+          <div class="card-content">
+            <button class="close-btn-float" data-action="close">
+              <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+            <div class="landscape-container">
+              ${badgeHtml}
+              <div class="interface-panel">
+                <h3 style="color: var(--primary-text-color); margin-bottom: 16px; margin-top: 0;">Select Arm Mode</h3>
+                <div class="arm-buttons">
+                  <button class="arm-button blue" data-action="arm-home">
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                      <svg width="32" height="32" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+                      </svg>
+                      <div style="text-align: left;">
+                        <div style="font-size: 20px;">Arm Home</div>
+                        <div style="font-size: 14px; opacity: 0.8;">Perimeter only</div>
+                      </div>
+                    </div>
+                    <div style="font-size: 30px;">→</div>
+                  </button>
+                  <button class="arm-button red" data-action="arm-away">
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                      <svg width="32" height="32" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                      </svg>
+                      <div style="text-align: left;">
+                        <div style="font-size: 20px;">Arm Away</div>
+                        <div style="font-size: 14px; opacity: 0.8;">All zones + exit delay</div>
+                      </div>
+                    </div>
+                    <div style="font-size: 30px;">→</div>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </ha-card>
+      `;
     } else {
-      return this.renderKeypad(color, icon, text, description);
+      return `
+        <ha-card>
+          <div class="card-content">
+            <button class="close-btn-float" data-action="close">
+              <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+            <div class="landscape-container">
+              ${badgeHtml}
+              <div class="interface-panel">
+                ${this.renderKeypadOnly()}
+              </div>
+            </div>
+          </div>
+        </ha-card>
+      `;
+    }
+  }
+
+  renderKeypadOnly() {
+    const pinDots = '●'.repeat(this._pin.length) || '●●●●●●';
+    return `
+      <div class="pin-display">
+        <div class="pin-label">Enter PIN to Disarm</div>
+        <div class="pin-dots">${pinDots}</div>
+        <div class="pin-counter">${this._pin.length}/8 digits</div>
+      </div>
+      <div class="keypad">
+        ${[1,2,3,4,5,6,7,8,9].map(n => `<button class="key" data-action="number" data-value="${n}">${n}</button>`).join('')}
+        <button class="key clear" data-action="clear">✕</button>
+        <button class="key" data-action="number" data-value="0">0</button>
+        <button class="key enter" data-action="disarm" ${this._pin.length < 6 ? 'disabled' : ''}>✓</button>
+      </div>
+    `;
+  }
+
+  updatePinDisplay() {
+    // Update only the PIN display without re-rendering entire card
+    const pinDotsEl = this.shadowRoot.querySelector('.pin-dots');
+    const pinCounterEl = this.shadowRoot.querySelector('.pin-counter');
+    const enterBtn = this.shadowRoot.querySelector('[data-action="disarm"]');
+    
+    if (pinDotsEl) {
+      const pinDots = '●'.repeat(this._pin.length) || '●●●●●●';
+      pinDotsEl.textContent = pinDots;
+    }
+    
+    if (pinCounterEl) {
+      pinCounterEl.textContent = `${this._pin.length}/8 digits`;
+    }
+    
+    if (enterBtn) {
+      if (this._pin.length < 6) {
+        enterBtn.disabled = true;
+      } else {
+        enterBtn.disabled = false;
+      }
     }
   }
 
@@ -561,58 +899,110 @@ class SecureAlarmCard extends HTMLElement {
   }
 
   attachEventListeners() {
-    this.shadowRoot.querySelectorAll('[data-action]').forEach(el => {
+    // Badge click (main area, not admin button)
+    const badgeMain = this.shadowRoot.querySelector('.badge-main');
+    if (badgeMain) {
+      badgeMain.addEventListener('click', () => {
+        this._showInterface = true;
+        this.render();
+      });
+    }
+
+    // Admin button
+    this.shadowRoot.querySelectorAll('[data-action="open-admin"]').forEach(el => {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
-        const action = el.dataset.action;
-        
-        switch(action) {
-          case 'badge-click':
-            this._showInterface = true;
-            this.render();
-            break;
-          case 'close':
-            this._showInterface = false;
-            this._pin = '';
-            this.render();
-            break;
-          case 'number':
-            if (this._pin.length < 8) {
-              this._pin += el.dataset.value;
-              this.render();
-            }
-            break;
-          case 'clear':
-            this._pin = '';
-            this.render();
-            break;
-          case 'arm-home':
-            this.callService('secure_alarm', 'arm_home', { pin: '123456' });
-            this._showInterface = false;
-            this.render();
-            break;
-          case 'arm-away':
-            this.callService('secure_alarm', 'arm_away', { pin: '123456' });
-            this._showInterface = false;
-            this.render();
-            break;
-          case 'disarm':
-            if (this._pin.length >= 6) {
-              this.callService('secure_alarm', 'disarm', { pin: this._pin });
-              this._showInterface = false;
-              this._pin = '';
-              this.render();
-            }
-            break;
-          case 'toggle-entry':
-            const entityId = el.dataset.entity;
-            const entity = this._hass.states[entityId];
-            if (entity) {
-              const domain = entityId.split('.')[0];
-              const service = entity.state === 'locked' ? 'unlock' : 'lock';
-              this.callService(domain, service, { entity_id: entityId });
-            }
-            break;
+        try {
+          this._showAdmin = true;
+          this.render();
+          // Mount the admin panel
+          const container = this.shadowRoot.querySelector('#admin-container');
+          if (container && this._adminPanel) {
+            container.appendChild(this._adminPanel);
+          }
+        } catch (error) {
+          console.error('Error opening admin panel:', error);
+          this._showAdmin = false;
+          this.render();
+        }
+      });
+    });
+
+    // Close admin error button
+    this.shadowRoot.querySelectorAll('[data-action="close-admin-error"]').forEach(el => {
+      el.addEventListener('click', () => {
+        this._showAdmin = false;
+        this.render();
+      });
+    });
+
+    // Close button
+    this.shadowRoot.querySelectorAll('[data-action="close"]').forEach(el => {
+      el.addEventListener('click', () => {
+        this._showInterface = false;
+        this._pin = '';
+        this.render();
+      });
+    });
+
+    // Keypad
+    this.shadowRoot.querySelectorAll('[data-action="number"]').forEach(el => {
+      el.addEventListener('click', () => {
+        if (this._pin.length < 8) {
+          this._pin += el.dataset.value;
+          // Only update the PIN display, not the entire card
+          this.updatePinDisplay();
+        }
+      });
+    });
+
+    this.shadowRoot.querySelectorAll('[data-action="clear"]').forEach(el => {
+      el.addEventListener('click', () => {
+        this._pin = '';
+        // Only update the PIN display, not the entire card
+        this.updatePinDisplay();
+      });
+    });
+
+    this.shadowRoot.querySelectorAll('[data-action="arm-home"]').forEach(el => {
+      el.addEventListener('click', () => {
+        this.callService('secure_alarm', 'arm_home', { pin: '123456' });
+        this._showInterface = false;
+        // Don't render immediately - let the state change trigger it
+        setTimeout(() => this.render(), 300);
+      });
+    });
+
+    this.shadowRoot.querySelectorAll('[data-action="arm-away"]').forEach(el => {
+      el.addEventListener('click', () => {
+        this.callService('secure_alarm', 'arm_away', { pin: '123456' });
+        this._showInterface = false;
+        // Don't render immediately - let the state change trigger it
+        setTimeout(() => this.render(), 300);
+      });
+    });
+
+    this.shadowRoot.querySelectorAll('[data-action="disarm"]').forEach(el => {
+      el.addEventListener('click', () => {
+        if (this._pin.length >= 6) {
+          this.callService('secure_alarm', 'disarm', { pin: this._pin });
+          this._showInterface = false;
+          this._pin = '';
+          // Don't render here - let the state change trigger it
+          setTimeout(() => this.render(), 300);
+        }
+      });
+    });
+
+    // Entry point toggles
+    this.shadowRoot.querySelectorAll('[data-action="toggle-entry"]').forEach(el => {
+      el.addEventListener('click', () => {
+        const entityId = el.dataset.entity;
+        const entity = this._hass.states[entityId];
+        if (entity) {
+          const domain = entityId.split('.')[0];
+          const service = entity.state === 'locked' ? 'unlock' : 'lock';
+          this.callService(domain, service, { entity_id: entityId });
         }
       });
     });
@@ -625,9 +1015,309 @@ class SecureAlarmCard extends HTMLElement {
 
 customElements.define('secure-alarm-card', SecureAlarmCard);
 
+// Visual Editor for Badge Card
+// Visual Editor for Badge Card
+class SecureAlarmCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = { entry_points: [], card_height: '100%', ...config };
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: 'open' });
+    }
+    this.render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    // Only render if we already have a config
+    if (this._config) {
+      this.render();
+    }
+  }
+
+  render() {
+    if (!this._hass || !this._config) return;
+
+    const entities = Object.keys(this._hass.states)
+      .filter(e => e.startsWith('alarm_control_panel.'))
+      .sort();
+
+    const allEntities = Object.keys(this._hass.states).sort();
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        .card-config {
+          padding: 16px;
+        }
+        .option {
+          margin-bottom: 20px;
+        }
+        .option label {
+          display: block;
+          margin-bottom: 8px;
+          font-weight: 500;
+          color: var(--primary-text-color);
+        }
+        .option select,
+        .option input {
+          width: 100%;
+          padding: 8px;
+          border: 1px solid var(--divider-color);
+          border-radius: 4px;
+          background: var(--card-background-color);
+          color: var(--primary-text-color);
+          font-size: 14px;
+          box-sizing: border-box;
+        }
+        .option select:focus,
+        .option input:focus {
+          outline: none;
+          border-color: #667eea;
+        }
+        .help-text {
+          font-size: 12px;
+          color: var(--secondary-text-color);
+          margin-top: 4px;
+        }
+        .entry-points {
+          border: 1px solid var(--divider-color);
+          border-radius: 8px;
+          padding: 16px;
+          margin-top: 12px;
+        }
+        .entry-points-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 16px;
+        }
+        .entry-points-title {
+          font-weight: 600;
+          color: var(--primary-text-color);
+        }
+        .add-entry-btn {
+          background: #667eea;
+          color: white;
+          border: none;
+          border-radius: 6px;
+          padding: 6px 12px;
+          font-size: 13px;
+          cursor: pointer;
+        }
+        .add-entry-btn:hover {
+          background: #5568d3;
+        }
+        .entry-point-config {
+          background: var(--secondary-background-color);
+          border-radius: 6px;
+          padding: 12px;
+          margin-bottom: 12px;
+          position: relative;
+        }
+        .remove-entry-btn {
+          position: absolute;
+          top: 8px;
+          right: 8px;
+          background: #ef4444;
+          color: white;
+          border: none;
+          border-radius: 4px;
+          padding: 4px 8px;
+          font-size: 11px;
+          cursor: pointer;
+        }
+        .remove-entry-btn:hover {
+          background: #dc2626;
+        }
+        .entry-field {
+          margin-bottom: 12px;
+        }
+        .entry-field label {
+          display: block;
+          font-size: 12px;
+          font-weight: 500;
+          margin-bottom: 4px;
+          color: var(--primary-text-color);
+        }
+        .entry-field input,
+        .entry-field select {
+          width: 100%;
+          padding: 6px;
+          border: 1px solid var(--divider-color);
+          border-radius: 4px;
+          background: var(--card-background-color);
+          color: var(--primary-text-color);
+          font-size: 13px;
+          box-sizing: border-box;
+        }
+      </style>
+      <div class="card-config">
+        <div class="option">
+          <label for="entity">Alarm Entity (Required)</label>
+          <select id="entity">
+            <option value="">Select entity...</option>
+            ${entities.map(e => `
+              <option value="${e}" ${this._config.entity === e ? 'selected' : ''}>
+                ${e}
+              </option>
+            `).join('')}
+          </select>
+          <div class="help-text">Select your secure alarm control panel entity</div>
+        </div>
+
+        <div class="option">
+          <label for="card_height">Card Height</label>
+          <input 
+            type="text" 
+            id="card_height" 
+            value="${this._config.card_height || '100%'}"
+            placeholder="100%, 500px, 80vh, etc."
+          />
+          <div class="help-text">Set card height (CSS value like 100%, 600px, 80vh)</div>
+        </div>
+
+        <div class="option">
+          <label>Entry Points (Optional)</label>
+          <div class="help-text" style="margin-bottom: 8px;">
+            Add locks and sensors to display on the badge
+          </div>
+          <div class="entry-points">
+            <div class="entry-points-header">
+              <span class="entry-points-title">
+                ${this._config.entry_points.length} Entry Point${this._config.entry_points.length !== 1 ? 's' : ''}
+              </span>
+              <button class="add-entry-btn" id="add-entry">+ Add</button>
+            </div>
+            <div id="entry-points-list">
+              ${this._config.entry_points.map((ep, idx) => this.renderEntryPoint(ep, idx, allEntities)).join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.attachEditorListeners(allEntities);
+  }
+
+  renderEntryPoint(entryPoint, index, allEntities) {
+    return `
+      <div class="entry-point-config" data-index="${index}">
+        <button class="remove-entry-btn" data-action="remove" data-index="${index}">Remove</button>
+        
+        <div class="entry-field">
+          <label>Name</label>
+          <input type="text" 
+                 data-field="name" 
+                 data-index="${index}"
+                 value="${entryPoint.name || ''}"
+                 placeholder="Front Door">
+        </div>
+
+        <div class="entry-field">
+          <label>Entity ID</label>
+          <select data-field="entity_id" data-index="${index}">
+            <option value="">Select entity...</option>
+            ${allEntities.map(e => `
+              <option value="${e}" ${entryPoint.entity_id === e ? 'selected' : ''}>
+                ${e}
+              </option>
+            `).join('')}
+          </select>
+        </div>
+
+        <div class="entry-field">
+          <label>Type</label>
+          <select data-field="type" data-index="${index}">
+            <option value="door" ${entryPoint.type === 'door' ? 'selected' : ''}>Door</option>
+            <option value="window" ${entryPoint.type === 'window' ? 'selected' : ''}>Window</option>
+            <option value="garage" ${entryPoint.type === 'garage' ? 'selected' : ''}>Garage</option>
+            <option value="motion" ${entryPoint.type === 'motion' ? 'selected' : ''}>Motion</option>
+          </select>
+        </div>
+
+        <div class="entry-field">
+          <label>Battery Entity (Optional)</label>
+          <select data-field="battery_entity" data-index="${index}">
+            <option value="">None</option>
+            ${allEntities.filter(e => e.includes('battery')).map(e => `
+              <option value="${e}" ${entryPoint.battery_entity === e ? 'selected' : ''}>
+                ${e}
+              </option>
+            `).join('')}
+          </select>
+        </div>
+      </div>
+    `;
+  }
+
+  attachEditorListeners(allEntities) {
+    // Entity selector
+    const entitySelect = this.shadowRoot.getElementById('entity');
+    if (entitySelect) {
+      entitySelect.addEventListener('change', (e) => {
+        this._config = { ...this._config, entity: e.target.value };
+        this.configChanged();
+      });
+    }
+
+    // Card height
+    const heightInput = this.shadowRoot.getElementById('card_height');
+    if (heightInput) {
+      heightInput.addEventListener('input', (e) => {
+        this._config = { ...this._config, card_height: e.target.value };
+        this.configChanged();
+      });
+    }
+
+    // Add entry point
+    const addBtn = this.shadowRoot.getElementById('add-entry');
+    if (addBtn) {
+      addBtn.addEventListener('click', () => {
+        this._config.entry_points = [
+          ...this._config.entry_points,
+          { name: '', entity_id: '', type: 'door', battery_entity: '' }
+        ];
+        this.configChanged();
+        this.render();
+      });
+    }
+
+    // Remove entry point
+    this.shadowRoot.querySelectorAll('[data-action="remove"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const index = parseInt(e.target.dataset.index);
+        this._config.entry_points = this._config.entry_points.filter((_, i) => i !== index);
+        this.configChanged();
+        this.render();
+      });
+    });
+
+    // Entry point field changes
+    this.shadowRoot.querySelectorAll('[data-field]').forEach(input => {
+      input.addEventListener('change', (e) => {
+        const index = parseInt(e.target.dataset.index);
+        const field = e.target.dataset.field;
+        this._config.entry_points[index][field] = e.target.value;
+        this.configChanged();
+      });
+    });
+  }
+
+  configChanged() {
+    this.dispatchEvent(new CustomEvent('config-changed', {
+      detail: { config: this._config },
+      bubbles: true,
+      composed: true
+    }));
+  }
+}
+
+customElements.define('secure-alarm-card-editor', SecureAlarmCardEditor);
+
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: 'secure-alarm-card',
   name: 'Secure Alarm Badge Card',
-  description: 'Badge-style alarm control with entry point management'
+  description: 'Badge-style alarm control with admin panel and entry point management',
+  preview: true,
+  documentationURL: 'https://github.com/mmotrock/ha-secure-alarm'
 });
